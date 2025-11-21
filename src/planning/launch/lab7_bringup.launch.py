@@ -132,6 +132,20 @@ def generate_launch_description():
         output='screen',
     )
 
+
+
+
+    traj_replay = Node(
+            package='your_pkg',
+            executable='ur7e_replay',
+            name='ur7e_replay',
+            parameters=[
+                {"trajectory_path": "/absolute/path/to/teleop_log.npz"},
+                {"speed_scale": 0.5},
+            ],
+            output='screen'
+        )
+
     # -------------------------
     # Global shutdown on any process exit
     # -------------------------
@@ -153,6 +167,7 @@ def generate_launch_description():
         static_base_world,
         transform_cube_pose,
         ik,
+        traj_replay,
         moveit_launch,
         shutdown_on_any_exit
     ])
