@@ -13,8 +13,22 @@ class UR7eReplay(Node):
     def __init__(self, npz_path: str, speed_scale: float = 1.0):
         super().__init__('ur7e_replay')
 
-        self.get_logger().info(f"Loading teleop trajectory from {npz_path}")
-        data = np.load(npz_path, allow_pickle=True)
+        # self.get_logger().info(f"Loading teleop trajectory from {npz_path}")
+        # data = np.load(npz_path, allow_pickle=True)
+
+        self.declare_parameter('trajectory_path', '')
+        self.declare_parameter('speed_scale', 1.0)
+        
+        traj_path = self.get_parameter('trajectory_path').get_parameter_value().string_value
+        speed_scale = self.get_parameter('speed_scale').get_parameter_value().double_value
+
+        if not traj_path or not os.path.exists(traj_path):
+            self.get_logger().error(f"Invalid trajectory_path: '{traj_path}'")
+            rclpy.shutdown()
+            return
+
+        self.get_logger().info(f"Loading teleop trajectory from {traj_path}")
+        data = np.load(traj_path, allow_pickle=True)
 
         self.t = data['t'].astype(float)
         self.q = data['q']
@@ -93,6 +107,9 @@ class UR7eReplay(Node):
 
 
 def main(args=None):
+    # node = UR7eReplay("/path/to/teleop_data.npz", speed_scale=1.0)
     rclpy.init(args=args)
-    node = UR7eReplay("/path/to/teleop_data.npz", speed_scale=1.0)
+    node = UR7eReplay()
     rclpy.spin(node)
+    node.destroy_node()
+    rclpy.shutdown()
