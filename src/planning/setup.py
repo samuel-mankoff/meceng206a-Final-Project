@@ -23,9 +23,11 @@ setup(
     entry_points={
         'console_scripts': [
             'main = planning.main:main',
+            'main_npz = planning.main_npz:main',
             'tf = planning.static_tf_transform:main',
             'ik = planning.ik:main',
             'transform_cube_pose = planning.transform_cube_pose:main',
+            'keyboard_controller = planning.keyboard_controller:main'
         ],
     },
 )
