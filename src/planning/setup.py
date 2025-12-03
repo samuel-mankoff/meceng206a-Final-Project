@@ -27,7 +27,10 @@ setup(
             'tf = planning.static_tf_transform:main',
             'ik = planning.ik:main',
             'transform_cube_pose = planning.transform_cube_pose:main',
-            'keyboard_controller = planning.keyboard_controller:main'
+            'keyboard_controller = planning.keyboard_controller:main',
+            'teleo_recorder = planning.teleo_recorder:main',
+            'keyboard_teleop_only = planning.keyboard_teleop_only:main'
+
         ],
     },
 )

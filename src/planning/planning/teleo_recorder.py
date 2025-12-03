@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+
+
+# to start and stop recording run the following commands in terminal
+# ros2 service call /start_recording std_srvs/srv/Trigger "{}"
+# ros2 service call /stop_recording std_srvs/srv/Trigger "{}"
 from std_srvs.srv import Trigger
 
 import rclpy
