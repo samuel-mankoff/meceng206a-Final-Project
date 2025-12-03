@@ -1,0 +1,3 @@
+time shoulder_pan_joint shoulder_lift_joint elbow_joint wrist_1_joint wrist_2_joint wrist_3_joint
+0.000000 4.493585 -2.254868 -1.421819 -1.402797 1.581540 -3.140781
+1.009976 4.493592 -2.254884 -1.421823 -1.402793 1.581528 -3.140750

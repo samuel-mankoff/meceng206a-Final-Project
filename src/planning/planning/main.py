@@ -6,6 +6,8 @@ from std_srvs.srv import Trigger
 from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
 from sensor_msgs.msg import JointState
 from control_msgs.action import FollowJointTrajectory
+from std_srvs.srv import Trigger
+
 
 class UR7eExecutor(Node):
     def __init__(self, trajectory_file: str):
@@ -41,7 +43,7 @@ class UR7eExecutor(Node):
             "wrist_2_joint",
             "wrist_3_joint",
         ]
-
+        prev_close = None
         for line in lines:
             parts = line.strip().split()
             if len(parts) < 7:
@@ -50,10 +52,16 @@ class UR7eExecutor(Node):
             # Create a JointState object for this line
             js = JointState()
             js.name = joint_names
-            js.position = [float(x) for x in parts[1:7]]
+            js.position = [float(x) for x in parts[1:7]]                
 
             # Append to job queue
             self.job_queue.append(js)
+
+            if prev_close != parts[7] and prev_close != None:
+                self.job_queue.append('toggle_grip')
+            
+            prev_close = parts[7]
+
 
         self.get_logger().info(f"Loaded {len(self.job_queue)} joint states from {trajectory_file}")
 
@@ -70,24 +78,6 @@ class UR7eExecutor(Node):
         self.get_logger().info(f"Executing job queue, {len(self.job_queue)} jobs remaining.")
         next_job = self.job_queue.pop(0)
 
-        # if isinstance(next_job, JointState):
-        #     # Convert JointState to JointTrajectory
-        #     jt = JointTrajectory()
-        #     jt.joint_names = next_job.name
-        #     point = JointTrajectoryPoint()
-        #     point.positions = next_job.position
-        #     point.velocities = [0.0] * len(next_job.position)
-        #     # Give controller 1 second to reach each joint state
-        #     point.time_from_start.sec = 1
-        #     point.time_from_start.nanosec = 0
-        #     jt.points.append(point)
-
-        #     self._execute_joint_trajectory(jt)
-        # elif next_job == 'toggle_grip':
-        #     self._toggle_gripper()
-        # else:
-        #     self.get_logger().error("Unknown job type.")
-        #     self.execute_jobs()  # Proceed to next job
         if isinstance(next_job, JointState):
             jt = JointTrajectory()
             jt.joint_names = next_job.name
@@ -114,23 +104,20 @@ class UR7eExecutor(Node):
             self.last_positions = list(next_job.position)
 
             self._execute_joint_trajectory(jt)
-
-
-
-            
-
+        else:
+            self._toggle_gripper()
 
     def _toggle_gripper(self):
         if not self.gripper_cli.wait_for_service(timeout_sec=5.0):
             self.get_logger().error('Gripper service not available')
-            rclpy.shutdown()
             return
 
         req = Trigger.Request()
         future = self.gripper_cli.call_async(req)
-        rclpy.spin_until_future_complete(self, future, timeout_sec=2.0)
+        rclpy.spin_until_future_complete(self, future, timeout_sec=0.5)
         self.get_logger().info('Gripper toggled.')
-        self.execute_jobs()
+        self.execute_jobs()  # Proceed to next job
+
 
 
     def _execute_joint_trajectory(self, joint_traj: JointTrajectory):
@@ -169,7 +156,7 @@ class UR7eExecutor(Node):
 def main(args=None):
     rclpy.init(args=args)
     # Replace with your TXT trajectory path
-    node = UR7eExecutor("/home/cc/ee106a/fa25/class/ee106a-ace/ros_workspaces/final/teleop_data/ur7e_teleop_20251201_164758.txt")
+    node = UR7eExecutor("/home/cc/ee106a/fa25/class/ee106a-ace/ros_workspaces/final/teleop_data/ur7e_teleop_20251202_163510.txt")
     rclpy.spin(node)
     node.destroy_node()
     rclpy.shutdown()

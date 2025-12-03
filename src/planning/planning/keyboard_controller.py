@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+from std_srvs.srv import Trigger
+
 import rclpy
 from rclpy.node import Node
 from sensor_msgs.msg import JointState
@@ -35,9 +37,14 @@ class KeyboardController(Node):
         self.joint_positions = [0.0] * 6
         self.got_joint_states = False  # Failsafe: don't publish until joint states received
 
+        self.gripper_cli = self.create_client(Trigger, '/toggle_gripper')
+        self.gripper_state = False
+
+
         # Logging buffers
         self.t_log = []  # absolute times (sec)
         self.q_log = []  # joint positions [N x 6]
+        self.gripper_log = []
 
         # Optional: output directory parameter
 
@@ -67,6 +74,7 @@ class KeyboardController(Node):
             "Keyboard controller + logger started.\n"
             "  Increment: 1 2 3 4 5 6\n"
             "  Decrement: q w e r t y\n"
+            "  Gripper: g\n"
             "  Ctrl+C to exit (will save .npz).\n"
             f"Output directory: {self.output_dir or os.getcwd()}"
         )
@@ -97,6 +105,7 @@ class KeyboardController(Node):
         # Append logs
         self.t_log.append(now)
         self.q_log.append(self.joint_positions.copy())
+        self.gripper_log.append(int(self.gripper_state))
 
     # ----------------------------------------------------
     # Keyboard loop (runs in background thread)
@@ -136,6 +145,9 @@ class KeyboardController(Node):
         elif key in DECREMENT_KEYS:
             idx = DECREMENT_KEYS.index(key)
             new_positions[idx] -= JOINT_STEP
+        elif key == "g":
+            self._toggle_gripper()
+            self.gripper_state = not self.gripper_state
         elif key == '\x03':  # Ctrl+C
             return
         else:
@@ -152,43 +164,9 @@ class KeyboardController(Node):
 
         traj.points.append(point)
         self.pub.publish(traj)
-
         self.joint_positions = new_positions
 
-    # ----------------------------------------------------
-    # Save logged data to .npz for UR7eReplay
-    # ----------------------------------------------------
-    # def save_trajectory(self):
-    #     if len(self.t_log) < 2:
-    #         self.get_logger().warn(
-    #             f"Not enough samples recorded ({len(self.t_log)}). "
-    #             "Skipping save."
-    #         )
-    #         return
 
-    #     t_raw = np.array(self.t_log, dtype=float)
-    #     q = np.array(self.q_log, dtype=float)
-
-    #     # Make time relative to first sample (t[0] = 0)
-    #     t0 = t_raw[0]
-    #     t = t_raw - t0
-
-    #     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    #     base_dir = self.output_dir
-    #     fname = f"ur7e_teleop_{timestamp}.npz"
-    #     save_path = os.path.join(base_dir, fname)
-
-    #     np.savez_compressed(
-    #         save_path,
-    #         t=t,
-    #         q=q,
-    #         joint_names=np.array(self.joint_names, dtype=object)
-    #     )
-
-    #     self.get_logger().info(
-    #         f"Saved teleop trajectory to {os.path.abspath(save_path)}\n"
-    #         f"  t.shape={t.shape}, q.shape={q.shape}, joint_names={self.joint_names}"
-    #     )
     def save_trajectory(self):
         if len(self.t_log) < 2:
             self.get_logger().warn(
@@ -217,17 +195,23 @@ class KeyboardController(Node):
             npz_path,
             t=t,
             q=q,
+            gripper_state=np.array(self.gripper_log, dtype=int),
             joint_names=np.array(self.joint_names, dtype=object)
         )
+
 
         # -------- Save TXT for easy viewing --------
         with open(txt_path, "w") as f:
             # Header
-            f.write("time " + " ".join(self.joint_names) + "\n")
+            f.write("time " + " ".join(self.joint_names) + " gripper_state\n")
+
 
             # Rows
             for i in range(len(t)):
-                row = [f"{t[i]:.6f}"] + [f"{x:.6f}" for x in q[i]]
+                row = [f"{t[i]:.6f}"] + \
+                        [f"{x:.6f}" for x in q[i]] + \
+                        [str(self.gripper_log[i])]
+
                 f.write(" ".join(row) + "\n")
 
         self.get_logger().info(
@@ -236,6 +220,18 @@ class KeyboardController(Node):
             f"  TXT: {os.path.abspath(txt_path)}\n"
             f"  t.shape={t.shape}, q.shape={q.shape}, joint_names={self.joint_names}"
         )
+
+    def _toggle_gripper(self):
+        if not self.gripper_cli.wait_for_service(timeout_sec=5.0):
+            self.get_logger().error('Gripper service not available')
+            return
+
+        req = Trigger.Request()
+        future = self.gripper_cli.call_async(req)
+        # wait for 2 seconds
+        rclpy.spin_until_future_complete(self, future, timeout_sec=2.0)
+
+        self.get_logger().info('Gripper toggled.')
 
 
 
