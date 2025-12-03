@@ -18,7 +18,7 @@ import os
 # Key mappings
 INCREMENT_KEYS = ['1','2','3','4','5','6']
 DECREMENT_KEYS = ['q','w','e','r','t','y']
-JOINT_STEP = 0.5  # radians per key press
+JOINT_STEP = 1.0  # radians per key press
 
 
 class KeyboardController(Node):
