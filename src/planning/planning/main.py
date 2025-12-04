@@ -174,7 +174,7 @@ class UR7eExecutor(Node):
 def main(args=None):
     rclpy.init(args=args)
     # Replace with your TXT trajectory path
-    node = UR7eExecutor("/home/cc/ee106a/fa25/class/ee106a-ace/ros_workspaces/final/teleop_data/ur7e_teleop_20251202_183630.txt")
+    node = UR7eExecutor("/home/cc/ee106a/fa25/class/ee106a-ace/ros_workspaces/final/teleop_data/ur7e_teleop_20251203_151702.txt")
     rclpy.spin(node)
     node.destroy_node()
     rclpy.shutdown()
