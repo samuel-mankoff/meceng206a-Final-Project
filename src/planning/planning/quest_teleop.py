@@ -225,7 +225,7 @@ class VRTeleopIK(Node):
         self.prev_grip_pressed    = False
 
         # Timer: poll OpenVR and run teleop ~30–50 Hz
-        self.timer = self.create_timer(0.03, self.timer_callback)
+        self.timer = self.create_timer(0.1, self.timer_callback)
 
         self.get_logger().info(
             "\nVR UR7e Teleop (Transform + IK, Method B: Logical Home Pairing)\n"
@@ -254,21 +254,25 @@ class VRTeleopIK(Node):
         req.ik_request.pose_stamped = target_pose
         req.ik_request.robot_state.joint_state = self.current_joint_state
         req.ik_request.avoid_collisions = True
-        req.ik_request.timeout = Duration(sec=0, nanosec=int(0.1 * 1e9))
+        req.ik_request.timeout = Duration(sec=2)#0, nanosec=int(0.1 * 1e9))
 
         future = self.ik_client.call_async(req)
-        rclpy.spin_until_future_complete(self, future, timeout_sec=0.2)
+        rclpy.spin_until_future_complete(self, future) #, timeout_sec=0.2)
 
         result = future.result()
         if result is None:
             self.get_logger().error("IK call failed (no result).")
             return None
-
+        
+        result = future.result()
         if result.error_code.val != result.error_code.SUCCESS:
-            # self.get_logger().debug(f"IK failed, code: {result.error_code.val}")
+            self.get_logger().error(f'IK failed, code: {result.error_code.val}')
             return None
 
+
+        self.get_logger().info('IK solution found.')
         return result.solution.joint_state
+
 
     # ------------- Gripper toggle -------------
     def toggle_gripper(self):
@@ -384,6 +388,7 @@ class VRTeleopIK(Node):
         T_vr_ctrl_home_inv = invert_tf(T_vr_ctrl_home)
         self.T_base_vr = T_base_ee_home @ T_vr_ctrl_home_inv
         self.calibrated = True
+        print(self.T_base_vr)
 
         self.get_logger().info(
             "Calibration complete (Method B: logical home pairing):\n"
