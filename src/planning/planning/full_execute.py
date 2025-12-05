@@ -6,7 +6,6 @@ from std_srvs.srv import Trigger
 from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
 from sensor_msgs.msg import JointState
 from control_msgs.action import FollowJointTrajectory
-from std_srvs.srv import Trigger
 from std_msgs.msg import String
 
 class UR7eExecutor(Node):
@@ -22,7 +21,11 @@ class UR7eExecutor(Node):
         self.gripper_cli = self.create_client(Trigger, '/toggle_gripper')
 
         self.job_queue = []
-        self.color_detected = None  # Will store the detected color
+
+        # NEW FLAG → prevents repeated execution
+        self.executed_for_color = False
+
+        self.color_detected = None
         self.color_sub = self.create_subscription(
             String,
             "/detected_color",
@@ -32,16 +35,25 @@ class UR7eExecutor(Node):
 
     def on_color_detected(self, msg):
         """ Callback that handles detected color from the camera feed. """
+
+        # If already executed → ignore all future color messages
+        if self.executed_for_color:
+            return
+
         self.color_detected = msg.data
         self.get_logger().info(f"Color detected: {self.color_detected}")
+
+        # Lock execution so this only happens *once*
+        self.executed_for_color = True
+
         self.load_trajectory_based_on_color()
 
     def load_trajectory_based_on_color(self):
         """ Load and execute trajectory based on the detected color. """
         if self.color_detected == "orange":
-            trajectory_file = "/home/cc/ee106a/fa25/class/ee106a-ace/ros_workspaces/final/teleop_data/ur7e_teleop_20251203_151702.txt"
+            trajectory_file = "/home/cc/ee106a/fa25/class/ee106a-aed/final_proj/final/teleop_data/ur7e_teleop_20251203_151702.txt"
         elif self.color_detected == "black":
-            trajectory_file = "/home/cc/ee106a/fa25/class/ee106a-ace/ros_workspaces/final/teleop_data/ur7e_teleop_20251202_183630.txt"
+            trajectory_file = "/home/cc/ee106a/fa25/class/ee106a-aed/final_proj/final/teleop_data/ur7e_teleop_20251202_172102.txt"
         else:
             self.get_logger().warn(f"Color {self.color_detected} not recognized. No trajectory loaded.")
             return
@@ -54,8 +66,7 @@ class UR7eExecutor(Node):
         with open(trajectory_file, "r") as f:
             lines = f.readlines()
 
-        # Skip header
-        lines = lines[1:]
+        lines = lines[1:]  # skip header
 
         joint_names = [
             "shoulder_pan_joint",
@@ -65,28 +76,26 @@ class UR7eExecutor(Node):
             "wrist_2_joint",
             "wrist_3_joint",
         ]
+
         prev_close = None
         for line in lines:
             parts = line.strip().split()
             if len(parts) < 7:
                 continue
 
-            # Create a JointState object for this line
             js = JointState()
             js.name = joint_names
             js.position = [float(x) for x in parts[1:7]]
-
-            # Append to job queue
             self.job_queue.append(js)
 
-            if prev_close != parts[7] and prev_close != None:
+            # detect gripper state change
+            if prev_close != parts[7] and prev_close is not None:
                 self.job_queue.append('toggle_grip')
 
             prev_close = parts[7]
 
         self.get_logger().info(f"Loaded {len(self.job_queue)} joint states from {trajectory_file}")
 
-        # Start executing the queue
         self.execute_jobs()
 
     def execute_jobs(self):
@@ -105,27 +114,23 @@ class UR7eExecutor(Node):
             point = JointTrajectoryPoint()
             point.positions = next_job.position
 
-            move_duration = 0.25  # seconds, smaller = faster
+            move_duration = 0.25
 
-            # Compute velocities based on previous point
             if hasattr(self, "last_positions"):
                 velocities = [(p - l) / move_duration for p, l in zip(next_job.position, self.last_positions)]
             else:
                 velocities = [0.0] * len(next_job.position)
             point.velocities = velocities
 
-            # Set time_from_start
             point.time_from_start.sec = int(move_duration)
             point.time_from_start.nanosec = int((move_duration % 1.0) * 1e9)
 
             jt.points.clear()
 
             if not hasattr(self, 'last_positions'):
-                # First point, no start_point needed
                 jt.points.append(point)
                 self.last_positions = list(next_job.position)
             else:
-                # Use start_point → end_point
                 start_point = JointTrajectoryPoint()
                 start_point.positions = self.last_positions
                 start_point.time_from_start.sec = 0
@@ -153,7 +158,7 @@ class UR7eExecutor(Node):
         future = self.gripper_cli.call_async(req)
         rclpy.spin_until_future_complete(self, future, timeout_sec=0.5)
         self.get_logger().info('Gripper toggled.')
-        self.execute_jobs()  # Proceed to next job
+        self.execute_jobs()
 
     def _execute_joint_trajectory(self, joint_traj: JointTrajectory):
         self.get_logger().info('Waiting for controller action server...')
@@ -181,20 +186,14 @@ class UR7eExecutor(Node):
         try:
             result = future.result().result
             self.get_logger().info('Execution complete.')
-            self.execute_jobs()  # Proceed to next job
+            self.execute_jobs()
         except Exception as e:
             self.get_logger().error(f'Execution failed: {e}')
 
 def main(args=None):
     rclpy.init(args=args)
-    
-    # Initialize the node
     node = UR7eExecutor()
-
-    # Spin the node to keep it active and process callbacks
     rclpy.spin(node)
-
-    # After spinning, destroy the node and shutdown rclpy
     node.destroy_node()
     rclpy.shutdown()
 
