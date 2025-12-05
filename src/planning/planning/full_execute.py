@@ -9,9 +9,8 @@ from control_msgs.action import FollowJointTrajectory
 from std_srvs.srv import Trigger
 from std_msgs.msg import String
 
-
 class UR7eExecutor(Node):
-    def __init__(self, trajectory_file: str):
+    def __init__(self):
         super().__init__('ur7e_executor')
 
         self.exec_ac = ActionClient(
@@ -23,7 +22,7 @@ class UR7eExecutor(Node):
         self.gripper_cli = self.create_client(Trigger, '/toggle_gripper')
 
         self.job_queue = []
-
+        self.color_detected = None  # Will store the detected color
         self.color_sub = self.create_subscription(
             String,
             "/detected_color",
@@ -31,16 +30,31 @@ class UR7eExecutor(Node):
             10
         )
 
-        # --- Load trajectories from TXT ---
-        if not os.path.exists(trajectory_file):
-            self.get_logger().error(f"Trajectory file not found: {trajectory_file}")
-            rclpy.shutdown()
+    def on_color_detected(self, msg):
+        """ Callback that handles detected color from the camera feed. """
+        self.color_detected = msg.data
+        self.get_logger().info(f"Color detected: {self.color_detected}")
+        self.load_trajectory_based_on_color()
+
+    def load_trajectory_based_on_color(self):
+        """ Load and execute trajectory based on the detected color. """
+        if self.color_detected == "orange":
+            trajectory_file = "/home/cc/ee106a/fa25/class/ee106a-ace/ros_workspaces/final/teleop_data/ur7e_teleop_20251203_151702.txt"
+        elif self.color_detected == "black":
+            trajectory_file = "/home/cc/ee106a/fa25/class/ee106a-ace/ros_workspaces/final/teleop_data/ur7e_teleop_20251202_183630.txt"
+        else:
+            self.get_logger().warn(f"Color {self.color_detected} not recognized. No trajectory loaded.")
             return
 
+        if not os.path.exists(trajectory_file):
+            self.get_logger().error(f"Trajectory file not found: {trajectory_file}")
+            return
+
+        self.get_logger().info(f"Loading trajectory from: {trajectory_file}")
         with open(trajectory_file, "r") as f:
             lines = f.readlines()
 
-        # skip header
+        # Skip header
         lines = lines[1:]
 
         joint_names = [
@@ -60,22 +74,20 @@ class UR7eExecutor(Node):
             # Create a JointState object for this line
             js = JointState()
             js.name = joint_names
-            js.position = [float(x) for x in parts[1:7]]                
+            js.position = [float(x) for x in parts[1:7]]
 
             # Append to job queue
             self.job_queue.append(js)
 
             if prev_close != parts[7] and prev_close != None:
                 self.job_queue.append('toggle_grip')
-            
-            prev_close = parts[7]
 
+            prev_close = parts[7]
 
         self.get_logger().info(f"Loaded {len(self.job_queue)} joint states from {trajectory_file}")
 
         # Start executing the queue
         self.execute_jobs()
-
 
     def execute_jobs(self):
         if not self.job_queue:
@@ -128,7 +140,6 @@ class UR7eExecutor(Node):
 
                 self.last_positions = list(next_job.position)
 
-
             self._execute_joint_trajectory(jt)
         else:
             self._toggle_gripper()
@@ -144,8 +155,6 @@ class UR7eExecutor(Node):
         self.get_logger().info('Gripper toggled.')
         self.execute_jobs()  # Proceed to next job
 
-
-
     def _execute_joint_trajectory(self, joint_traj: JointTrajectory):
         self.get_logger().info('Waiting for controller action server...')
         self.exec_ac.wait_for_server()
@@ -156,7 +165,6 @@ class UR7eExecutor(Node):
         self.get_logger().info('Sending trajectory to controller...')
         send_future = self.exec_ac.send_goal_async(goal)
         send_future.add_done_callback(self._on_goal_sent)
-
 
     def _on_goal_sent(self, future):
         goal_handle = future.result()
@@ -169,7 +177,6 @@ class UR7eExecutor(Node):
         result_future = goal_handle.get_result_async()
         result_future.add_done_callback(self._on_exec_done)
 
-
     def _on_exec_done(self, future):
         try:
             result = future.result().result
@@ -178,18 +185,18 @@ class UR7eExecutor(Node):
         except Exception as e:
             self.get_logger().error(f'Execution failed: {e}')
 
-
 def main(args=None):
     rclpy.init(args=args)
-    # Replace with your TXT trajectory path
+    
+    # Initialize the node
+    node = UR7eExecutor()
 
-    #HERE: read the subscription from the camera feed, find the color detected, and then based on that write if statements for two hardcoded paths and run the node for one of those iff statements
-
-    node = UR7eExecutor("/home/cc/ee106a/fa25/class/ee106a-ace/ros_workspaces/final/teleop_data/ur7e_teleop_20251203_151702.txt")
+    # Spin the node to keep it active and process callbacks
     rclpy.spin(node)
+
+    # After spinning, destroy the node and shutdown rclpy
     node.destroy_node()
     rclpy.shutdown()
-
 
 if __name__ == "__main__":
     main()
