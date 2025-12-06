@@ -44,21 +44,8 @@ class IKPlanner(Node):
     # -----------------------------------------------------------
     # TODO: Compute IK for a given (x, y, z) + quat and current robot joint state
     # -----------------------------------------------------------
-    def compute_ik(self, current_joint_state, x, y, z,
-                   qx=0.0, qy=1.0, qz=0.0, qw=0.0): # Think about why the default quaternion is like this. Why is qy=1?
-        pose = PoseStamped()
-        pose.header.frame_id = 'base_link'
-        # pose.pose = # TODO: There are multiple parts/lines to fill here!e
-        pose.pose.position.x = x 
-        pose.pose.position.y = y 
-        pose.pose.position.z = z
-        pose.pose.orientation.x = qx
-        pose.pose.orientation.y = qy
-        pose.pose.orientation.z = qz
-        pose.pose.orientation.w = qw
-
-
-
+    def compute_ik(self, current_joint_state, pose_inp): # Think about why the default quaternion is like this. Why is qy=1?
+        pose = pose_inp
 
         ik_req = GetPositionIK.Request()
         

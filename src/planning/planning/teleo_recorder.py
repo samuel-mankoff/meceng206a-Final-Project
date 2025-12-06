@@ -30,7 +30,8 @@ class TeleopRecorder(Node):
             'wrist_3_joint',
         ]
 
-        # Logging buffers
+        # Logging buffersc105-9 [501] ~ # 
+
         self.t_log = []          # absolute times (sec)
         self.q_log = []          # joint positions [N x 6]
         self.gripper_log = []    # int 0/1
@@ -43,7 +44,7 @@ class TeleopRecorder(Node):
         self.current_gripper_state = 0
 
         # Output directory
-        self.output_dir = '/home/cc/ee106a/fa25/class/ee106a-ace/ros_workspaces/final/teleop_data'
+        self.output_dir = '/home/cc/ee106a/fa25/class/ee106a-aed/final_proj/final/teleop_data'
         if self.output_dir and not os.path.exists(self.output_dir):
             os.makedirs(self.output_dir, exist_ok=True)
 

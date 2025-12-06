@@ -14,6 +14,7 @@ from std_srvs.srv import Trigger
 from moveit_msgs.srv import GetPositionIK
 from builtin_interfaces.msg import Duration
 from scipy.spatial.transform import Rotation as R
+from std_msgs.msg import Bool
 from planning.ik import IKPlanner
 
 
@@ -185,8 +186,12 @@ class VRTeleopIK(Node):
         while not self.ik_client.wait_for_service(timeout_sec=1.0):
             self.get_logger().info('Waiting for /compute_ik service...')
 
-        # Gripper service
+        # Gripper servicegripper_state
         self.gripper_cli = self.create_client(Trigger, '/toggle_gripper')
+        self.ik = IKPlanner()
+        self.gripper_state = False
+        self.gripper_state_pub = self.create_publisher(Bool, '/teleop/gripper_state', 10)
+
 
         # Current joint state
         self.current_joint_state = None
@@ -242,37 +247,6 @@ class VRTeleopIK(Node):
     def joint_state_callback(self, msg: JointState):
         self.current_joint_state = msg
 
-    # ------------- IK helper -------------
-    def compute_ik(self, target_pose: PoseStamped):
-        if self.current_joint_state is None:
-            self.get_logger().warn("No current joint state; cannot compute IK.")
-            return None
-
-        req = GetPositionIK.Request()
-        req.ik_request.group_name = 'ur_manipulator'
-        req.ik_request.ik_link_name = 'wrist_3_link'
-        req.ik_request.pose_stamped = target_pose
-        req.ik_request.robot_state.joint_state = self.current_joint_state
-        req.ik_request.avoid_collisions = True
-        req.ik_request.timeout = Duration(sec=2)#0, nanosec=int(0.1 * 1e9))
-
-        future = self.ik_client.call_async(req)
-        rclpy.spin_until_future_complete(self, future) #, timeout_sec=0.2)
-
-        result = future.result()
-        if result is None:
-            self.get_logger().error("IK call failed (no result).")
-            return None
-        
-        result = future.result()
-        if result.error_code.val != result.error_code.SUCCESS:
-            self.get_logger().error(f'IK failed, code: {result.error_code.val}')
-            return None
-
-
-        self.get_logger().info('IK solution found.')
-        return result.solution.joint_state
-
 
     # ------------- Gripper toggle -------------
     def toggle_gripper(self):
@@ -284,6 +258,7 @@ class VRTeleopIK(Node):
 
     # ------------- Main timer callback -------------
     def timer_callback(self):
+
         if self.vr is None or self.current_joint_state is None:
             return
 
@@ -300,6 +275,7 @@ class VRTeleopIK(Node):
             0,
             openvr.k_unMaxTrackedDeviceCount
         )
+
         pose = poses[i]
         if not pose.bPoseIsValid:
             return
@@ -311,7 +287,7 @@ class VRTeleopIK(Node):
         result, state = self.vr.getControllerState(i)
         trigger_pressed = False
         grip_pressed    = False
-
+ 
         if result:
             num_axes = len(state.rAxis)
             trigger_val = state.rAxis[1].x if num_axes > 1 else 0.0
@@ -320,15 +296,23 @@ class VRTeleopIK(Node):
             trigger_pressed = trigger_val > 0.5
             grip_pressed    = grip_val > 0.5
 
+
         # ---- Calibration on GRIP rising edge (Method B) ----
         if grip_pressed and not self.prev_grip_pressed and not self.calibrated:
             self.calibrate_logical_home(T_vr_ctrl)
         self.prev_grip_pressed = grip_pressed
 
+
+
         # ---- Gripper toggle on TRIGGER rising edge ----
         if trigger_pressed and not self.prev_trigger_pressed and self.calibrated:
             self.toggle_gripper()
+            self.gripper_state = not self.gripper_state
+            msg = Bool()
+            msg.data = self.gripper_state
+            self.gripper_state_pub.publish(msg)
         self.prev_trigger_pressed = trigger_pressed
+
 
         if not self.calibrated or self.T_base_vr is None:
             return
@@ -341,10 +325,13 @@ class VRTeleopIK(Node):
             stamp=self.get_clock().now().to_msg()
         )
 
+  
+
         # ---- IK ----
-        ik_joint_state = self.compute_ik(target_pose)
+        ik_joint_state = self.ik.compute_ik(self.current_joint_state, target_pose)
         if ik_joint_state is None:
             return
+  
 
         # ---- Publish joint trajectory ----
         traj = JointTrajectory()
@@ -356,6 +343,7 @@ class VRTeleopIK(Node):
         point.time_from_start.nanosec = int(0.1 * 1e9)
 
         traj.points.append(point)
+        # self.ik.plan_to_joints()
         self.traj_pub.publish(traj)
 
     # ------------- Calibration (Method B) -------------
