@@ -125,7 +125,7 @@ class TeleopRecorder(Node):
             self.get_logger().info("Received first /joint_states while recording. Logging started.")
         else:
             # Only log once every second (as in your original code)
-            if now - self.last_log_time < 1.0:
+            if now - self.last_log_time < 0.5:
                 return
             self.last_log_time = now
 

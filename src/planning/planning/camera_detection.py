@@ -1,6 +1,7 @@
 import rclpy
 from rclpy.node import Node
 from std_msgs.msg import String
+from sensor_msgs.msg import Image
 
 import pyrealsense2 as rs
 import numpy as np
@@ -23,14 +24,12 @@ class ColorDetector(Node):
         depth_sensor = profile.get_device().first_depth_sensor()
         self.depth_scale = depth_sensor.get_depth_scale()
 
-        self.depth_threshold = 1.75   # 8 ft
+        self.depth_threshold = 1.75
         self.min_area = 1000
         self.max_area = 5000
 
-        # Timer -> run detection loop
         self.timer = self.create_timer(0.03, self.detect)
-
-        self.get_logger().info("Color detector node started.")
+        self.get_logger().info("Color detector node started (green + orange).")
 
     def detect(self):
         frames = self.pipeline.wait_for_frames()
@@ -45,38 +44,53 @@ class ColorDetector(Node):
 
         hsv = cv2.cvtColor(color_image, cv2.COLOR_BGR2HSV)
 
-        # BLACK MASK
-        lower_black = np.array([0, 0, 0])
-        upper_black = np.array([180, 255, 60])
-        mask_black = cv2.inRange(hsv, lower_black, upper_black)
+        # ---------------------------------------------------
+        # GREEN MASK
+        # ---------------------------------------------------
+        lower_green = np.array([165, 200, 170])
+        upper_green = np.array([185, 255, 255])
+        mask_green = cv2.inRange(hsv, lower_green, upper_green)
 
+        # ---------------------------------------------------
         # ORANGE MASK
+        # ---------------------------------------------------
         lower_orange = np.array([10, 120, 150])
         upper_orange = np.array([25, 255, 255])
         mask_orange = cv2.inRange(hsv, lower_orange, upper_orange)
 
+        kernel = np.ones((5, 5), np.uint8)
+        mask_green = cv2.morphologyEx(mask_green, cv2.MORPH_OPEN, kernel)
+        mask_green = cv2.morphologyEx(mask_green, cv2.MORPH_CLOSE, kernel)
+
+        mask_orange = cv2.morphologyEx(mask_orange, cv2.MORPH_OPEN, kernel)
+        mask_orange = cv2.morphologyEx(mask_orange, cv2.MORPH_CLOSE, kernel)
+
         # Find contours
-        contours_black, _ = cv2.findContours(mask_black, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        contours_green, _ = cv2.findContours(mask_green, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
         contours_orange, _ = cv2.findContours(mask_orange, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
 
         detected_color = "none"
 
-        # ---- Check for black ----
-        for cnt in contours_black:
+        # ---------------------------------------------------
+        # GREEN CHECK
+        # ---------------------------------------------------
+        for cnt in contours_green:
             x, y, w, h = cv2.boundingRect(cnt)
             area = w * h
             if area < self.min_area or area > self.max_area:
                 continue
 
-            cx = x + w//2
-            cy = y + h//2
+            cx = x + w // 2
+            cy = y + h // 2
             depth = depth_image[cy, cx] * self.depth_scale
 
             if depth < self.depth_threshold:
-                detected_color = "black"
+                detected_color = "green"
                 break
 
-        # ---- Check for orange ----
+        # ---------------------------------------------------
+        # ORANGE CHECK
+        # ---------------------------------------------------
         if detected_color == "none":
             for cnt in contours_orange:
                 x, y, w, h = cv2.boundingRect(cnt)
@@ -84,8 +98,8 @@ class ColorDetector(Node):
                 if area < self.min_area or area > self.max_area:
                     continue
 
-                cx = x + w//2
-                cy = y + h//2
+                cx = x + w // 2
+                cy = y + h // 2
                 depth = depth_image[cy, cx] * self.depth_scale
 
                 if depth < self.depth_threshold:

@@ -33,7 +33,6 @@ setup(
             'full_execute = planning.full_execute:main',
             'camera_detection = planning.camera_detection:main',
             'quest_teleop = planning.quest_teleop:main'
-
         ],
     },
 )

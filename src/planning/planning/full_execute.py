@@ -53,7 +53,7 @@ class UR7eExecutor(Node):
         if self.color_detected == "orange":
             trajectory_file = "/home/cc/ee106a/fa25/class/ee106a-aed/final_proj/final/teleop_data/ur7e_teleop_20251203_151702.txt"
         elif self.color_detected == "black":
-            trajectory_file = "/home/cc/ee106a/fa25/class/ee106a-aed/final_proj/final/teleop_data/ur7e_teleop_20251202_172102.txt"
+            trajectory_file = "/home/cc/ee106a/fa25/class/ee106a-aed/final_proj/final/teleop_data/ur7e_teleop_20251208_115509.txt"
         else:
             self.get_logger().warn(f"Color {self.color_detected} not recognized. No trajectory loaded.")
             return
