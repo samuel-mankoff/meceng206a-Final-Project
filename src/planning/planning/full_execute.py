@@ -22,8 +22,8 @@ class UR7eExecutor(Node):
 
         self.job_queue = []
 
-        # NEW FLAG → prevents repeated execution
-        self.executed_for_color = False
+        self.green = False
+        self.blue = False
 
         self.color_detected = None
         self.color_sub = self.create_subscription(
@@ -37,22 +37,27 @@ class UR7eExecutor(Node):
         """ Callback that handles detected color from the camera feed. """
 
         # If already executed → ignore all future color messages
-        if self.executed_for_color:
+        if self.blue and self.green:
             return
 
         self.color_detected = msg.data
         self.get_logger().info(f"Color detected: {self.color_detected}")
 
         # Lock execution so this only happens *once*
-        self.executed_for_color = True
+        if self.color_detected == "blue" and not self.blue:
+            self.blue = True
+            self.load_trajectory_based_on_color()
+        elif self.color_detected == "green" and not self.green:
+            self.green = True
+            self.load_trajectory_based_on_color()
 
-        self.load_trajectory_based_on_color()
+        
 
     def load_trajectory_based_on_color(self):
         """ Load and execute trajectory based on the detected color. """
-        if self.color_detected == "orange":
+        if self.color_detected == "blue":
             trajectory_file = "/home/cc/ee106a/fa25/class/ee106a-aed/final_proj/final/teleop_data/ur7e_teleop_20251203_151702.txt"
-        elif self.color_detected == "black":
+        elif self.color_detected == "green":
             trajectory_file = "/home/cc/ee106a/fa25/class/ee106a-aed/final_proj/final/teleop_data/ur7e_teleop_20251208_115509.txt"
         else:
             self.get_logger().warn(f"Color {self.color_detected} not recognized. No trajectory loaded.")
@@ -175,7 +180,6 @@ class UR7eExecutor(Node):
         goal_handle = future.result()
         if not goal_handle.accepted:
             self.get_logger().error('Trajectory rejected')
-            rclpy.shutdown()
             return
 
         self.get_logger().info('Executing...')
@@ -195,7 +199,6 @@ def main(args=None):
     node = UR7eExecutor()
     rclpy.spin(node)
     node.destroy_node()
-    rclpy.shutdown()
 
 if __name__ == "__main__":
     main()

@@ -32,7 +32,8 @@ setup(
             'keyboard_teleop_only = planning.keyboard_teleop_only:main',
             'full_execute = planning.full_execute:main',
             'camera_detection = planning.camera_detection:main',
-            'quest_teleop = planning.quest_teleop:main'
+            'quest_teleop = planning.quest_teleop:main',
+            'test_camera = planning.test_camera:main',
         ],
     },
 )

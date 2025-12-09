@@ -1,7 +1,6 @@
 import rclpy
 from rclpy.node import Node
 from std_msgs.msg import String
-from sensor_msgs.msg import Image
 
 import pyrealsense2 as rs
 import numpy as np
@@ -19,17 +18,21 @@ class ColorDetector(Node):
         self.config = rs.config()
         self.config.enable_stream(rs.stream.color, 640, 480, rs.format.bgr8, 30)
         self.config.enable_stream(rs.stream.depth, 640, 480, rs.format.z16, 30)
-        
+
         profile = self.pipeline.start(self.config)
         depth_sensor = profile.get_device().first_depth_sensor()
         self.depth_scale = depth_sensor.get_depth_scale()
 
-        self.depth_threshold = 1.75
-        self.min_area = 1000
-        self.max_area = 5000
+        # <<< MATCH THE GOOD CODE >>>
+        self.min_depth = 0.75
+        self.max_depth = 1.1
+        self.min_area = 500
+        self.max_area = 1000
+
+        self.kernel = np.ones((5, 5), np.uint8)
 
         self.timer = self.create_timer(0.03, self.detect)
-        self.get_logger().info("Color detector node started (green + orange).")
+        self.get_logger().info("Color detector node started (green + blue).")
 
     def detect(self):
         frames = self.pipeline.wait_for_frames()
@@ -45,68 +48,72 @@ class ColorDetector(Node):
         hsv = cv2.cvtColor(color_image, cv2.COLOR_BGR2HSV)
 
         # ---------------------------------------------------
-        # GREEN MASK
+        # BLUE MASK (same as good script)
         # ---------------------------------------------------
-        lower_green = np.array([165, 200, 170])
-        upper_green = np.array([185, 255, 255])
+        lower_blue = np.array([95, 80, 40])
+        upper_blue = np.array([130, 255, 255])
+        mask_blue = cv2.inRange(hsv, lower_blue, upper_blue)
+
+        # ---------------------------------------------------
+        # GREEN MASK (same as good script)
+        # ---------------------------------------------------
+        lower_green = np.array([60, 60, 40])
+        upper_green = np.array([100, 255, 255])
         mask_green = cv2.inRange(hsv, lower_green, upper_green)
 
-        # ---------------------------------------------------
-        # ORANGE MASK
-        # ---------------------------------------------------
-        lower_orange = np.array([10, 120, 150])
-        upper_orange = np.array([25, 255, 255])
-        mask_orange = cv2.inRange(hsv, lower_orange, upper_orange)
+        # Clean masks
+        mask_blue = cv2.morphologyEx(mask_blue, cv2.MORPH_OPEN, self.kernel)
+        mask_blue = cv2.morphologyEx(mask_blue, cv2.MORPH_CLOSE, self.kernel)
 
-        kernel = np.ones((5, 5), np.uint8)
-        mask_green = cv2.morphologyEx(mask_green, cv2.MORPH_OPEN, kernel)
-        mask_green = cv2.morphologyEx(mask_green, cv2.MORPH_CLOSE, kernel)
-
-        mask_orange = cv2.morphologyEx(mask_orange, cv2.MORPH_OPEN, kernel)
-        mask_orange = cv2.morphologyEx(mask_orange, cv2.MORPH_CLOSE, kernel)
+        mask_green = cv2.morphologyEx(mask_green, cv2.MORPH_OPEN, self.kernel)
+        mask_green = cv2.morphologyEx(mask_green, cv2.MORPH_CLOSE, self.kernel)
 
         # Find contours
+        contours_blue, _ = cv2.findContours(mask_blue, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
         contours_green, _ = cv2.findContours(mask_green, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-        contours_orange, _ = cv2.findContours(mask_orange, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
 
         detected_color = "none"
 
         # ---------------------------------------------------
-        # GREEN CHECK
+        # BLUE DETECTION  (matches good script)
         # ---------------------------------------------------
-        for cnt in contours_green:
+        for cnt in contours_blue:
             x, y, w, h = cv2.boundingRect(cnt)
             area = w * h
+
             if area < self.min_area or area > self.max_area:
                 continue
 
             cx = x + w // 2
             cy = y + h // 2
-            depth = depth_image[cy, cx] * self.depth_scale
 
-            if depth < self.depth_threshold:
-                detected_color = "green"
+            depth_m = depth_image[cy, cx] * self.depth_scale
+
+            if self.min_depth < depth_m < self.max_depth:
+                detected_color = "blue"
                 break
 
         # ---------------------------------------------------
-        # ORANGE CHECK
+        # GREEN DETECTION  (matches good script)
         # ---------------------------------------------------
         if detected_color == "none":
-            for cnt in contours_orange:
+            for cnt in contours_green:
                 x, y, w, h = cv2.boundingRect(cnt)
                 area = w * h
+
                 if area < self.min_area or area > self.max_area:
                     continue
 
                 cx = x + w // 2
                 cy = y + h // 2
-                depth = depth_image[cy, cx] * self.depth_scale
 
-                if depth < self.depth_threshold:
-                    detected_color = "orange"
+                depth_m = depth_image[cy, cx] * self.depth_scale
+
+                if self.min_depth < depth_m < self.max_depth:
+                    detected_color = "green"
                     break
 
-        # Publish detected color
+        # Publish result
         msg = String()
         msg.data = detected_color
         self.pub.publish(msg)
