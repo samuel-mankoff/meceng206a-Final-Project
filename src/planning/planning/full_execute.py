@@ -24,6 +24,7 @@ class UR7eExecutor(Node):
 
         self.green = False
         self.blue = False
+        self.executing = False
 
         self.color_detected = None
         self.color_sub = self.create_subscription(
@@ -34,27 +35,33 @@ class UR7eExecutor(Node):
         )
 
     def on_color_detected(self, msg):
-        """ Callback that handles detected color from the camera feed. """
-
-        # If already executed → ignore all future color messages
-        if self.blue and self.green:
+        """Callback that handles detected color from camera."""
+        
+        # If robot is busy, ignore new detections
+        if self.executing:
             return
 
         self.color_detected = msg.data
-        self.get_logger().info(f"Color detected: {self.color_detected}")
 
-        # Lock execution so this only happens *once*
+        if self.blue and self.green:
+            return
+
         if self.color_detected == "blue" and not self.blue:
             self.blue = True
             self.load_trajectory_based_on_color()
-        elif self.color_detected == "green" and not self.green:
+            return
+
+        if self.color_detected == "green" and not self.green:
             self.green = True
             self.load_trajectory_based_on_color()
+            return
 
-        
+
+
 
     def load_trajectory_based_on_color(self):
         """ Load and execute trajectory based on the detected color. """
+        self.executing = True
         if self.color_detected == "blue":
             trajectory_file = "/home/cc/ee106a/fa25/class/ee106a-aed/final_proj/final/teleop_data/ur7e_teleop_20251203_151702.txt"
         elif self.color_detected == "green":
@@ -105,9 +112,18 @@ class UR7eExecutor(Node):
 
     def execute_jobs(self):
         if not self.job_queue:
-            self.get_logger().info("All jobs completed.")
-            rclpy.shutdown()
+            self.get_logger().info("Finished trajectory.")
+
+            # trajectory fully done
+            self.executing = False
+            self.color_detected = None
+            
+            if hasattr(self, "last_positions"):
+                del self.last_positions
+
+            self.get_logger().info("Ready for next object.")
             return
+
 
         self.get_logger().info(f"Executing job queue, {len(self.job_queue)} jobs remaining.")
         next_job = self.job_queue.pop(0)
@@ -119,7 +135,7 @@ class UR7eExecutor(Node):
             point = JointTrajectoryPoint()
             point.positions = next_job.position
 
-            move_duration = 0.25
+            move_duration = 0.50
 
             if hasattr(self, "last_positions"):
                 velocities = [(p - l) / move_duration for p, l in zip(next_job.position, self.last_positions)]
@@ -199,6 +215,7 @@ def main(args=None):
     node = UR7eExecutor()
     rclpy.spin(node)
     node.destroy_node()
+    rclpy.shutdown()
 
 if __name__ == "__main__":
     main()
