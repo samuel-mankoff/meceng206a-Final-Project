@@ -1,8 +1,8 @@
 """
 ros2 run planning full_execute \
     --ros-args \
-    -p blue_path:=/home/cc/ee106a/fa25/class/ee106a-aed/final_proj/final/teleop_data/ur7e_teleop_20251203_151702.txt \
-    -p green_path:=/home/cc/ee106a/fa25/class/ee106a-aed/final_proj/final/teleop_data/ur7e_teleop_20251208_115509.txt
+    -p blue_path:=/home/cc/ee106a/fa25/class/ee106a-aed/final_proj/final/teleop_data/ur7e_teleop_20251210_200720.txt \
+    -p green_path:=/home/cc/ee106a/fa25/class/ee106a-aed/final_proj/final/teleop_data/ur7e_teleop_20251210_200754.txt
 """
 
 
@@ -42,8 +42,6 @@ class UR7eExecutor(Node):
 
         self.job_queue = []
 
-        self.green = False
-        self.blue = False
         self.executing = False
 
         self.color_detected = None
@@ -60,16 +58,12 @@ class UR7eExecutor(Node):
 
         self.color_detected = msg.data
 
-        if self.blue and self.green:
-            return
 
-        if self.color_detected == "blue" and not self.blue:
-            self.blue = True
+        if self.color_detected == "blue":
             self.load_trajectory_based_on_color()
             return
 
-        if self.color_detected == "green" and not self.green:
-            self.green = True
+        if self.color_detected == "green":
             self.load_trajectory_based_on_color()
             return
 
