@@ -1,3 +1,11 @@
+"""
+ros2 run planning full_execute \
+    --ros-args \
+    -p blue_path:=/home/cc/ee106a/fa25/class/ee106a-aed/final_proj/final/teleop_data/ur7e_teleop_20251203_151702.txt \
+    -p green_path:=/home/cc/ee106a/fa25/class/ee106a-aed/final_proj/final/teleop_data/ur7e_teleop_20251208_115509.txt
+"""
+
+
 import os
 import rclpy
 from rclpy.node import Node
