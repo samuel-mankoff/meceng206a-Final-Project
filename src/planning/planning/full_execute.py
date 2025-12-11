@@ -12,6 +12,18 @@ class UR7eExecutor(Node):
     def __init__(self):
         super().__init__('ur7e_executor')
 
+        # -------------------------------------------
+        # NEW: Parameters for blue & green trajectories
+        # -------------------------------------------
+        self.declare_parameter("blue_path", "")
+        self.declare_parameter("green_path", "")
+
+        self.blue_path = self.get_parameter("blue_path").value
+        self.green_path = self.get_parameter("green_path").value
+
+        # -------------------------------------------
+        # Everything below stays EXACTLY the same
+        # -------------------------------------------
         self.exec_ac = ActionClient(
             self,
             FollowJointTrajectory,
@@ -35,9 +47,6 @@ class UR7eExecutor(Node):
         )
 
     def on_color_detected(self, msg):
-        """Callback that handles detected color from camera."""
-        
-        # If robot is busy, ignore new detections
         if self.executing:
             return
 
@@ -56,19 +65,20 @@ class UR7eExecutor(Node):
             self.load_trajectory_based_on_color()
             return
 
-
-
-
     def load_trajectory_based_on_color(self):
-        """ Load and execute trajectory based on the detected color. """
         self.executing = True
+
+        # -------------------------------------------
+        # NEW: Replace hardcoded paths with parameters
+        # -------------------------------------------
         if self.color_detected == "blue":
-            trajectory_file = "/home/cc/ee106a/fa25/class/ee106a-aed/final_proj/final/teleop_data/ur7e_teleop_20251203_151702.txt"
+            trajectory_file = self.blue_path
         elif self.color_detected == "green":
-            trajectory_file = "/home/cc/ee106a/fa25/class/ee106a-aed/final_proj/final/teleop_data/ur7e_teleop_20251208_115509.txt"
+            trajectory_file = self.green_path
         else:
             self.get_logger().warn(f"Color {self.color_detected} not recognized. No trajectory loaded.")
             return
+        # -------------------------------------------
 
         if not os.path.exists(trajectory_file):
             self.get_logger().error(f"Trajectory file not found: {trajectory_file}")
@@ -100,30 +110,25 @@ class UR7eExecutor(Node):
             js.position = [float(x) for x in parts[1:7]]
             self.job_queue.append(js)
 
-            # detect gripper state change
             if prev_close != parts[7] and prev_close is not None:
                 self.job_queue.append('toggle_grip')
 
             prev_close = parts[7]
 
         self.get_logger().info(f"Loaded {len(self.job_queue)} joint states from {trajectory_file}")
-
         self.execute_jobs()
 
     def execute_jobs(self):
         if not self.job_queue:
             self.get_logger().info("Finished trajectory.")
-
-            # trajectory fully done
             self.executing = False
             self.color_detected = None
-            
+
             if hasattr(self, "last_positions"):
                 del self.last_positions
 
             self.get_logger().info("Ready for next object.")
             return
-
 
         self.get_logger().info(f"Executing job queue, {len(self.job_queue)} jobs remaining.")
         next_job = self.job_queue.pop(0)
